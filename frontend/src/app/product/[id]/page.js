@@ -32,6 +32,11 @@ export default function ProductPage() {
     const id = params.id;
     const [product, setProduct] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [selectedImage, setSelectedImage] = useState(0);
+    const [selectedSize, setSelectedSize] = useState('');
+    const [selectedColor, setSelectedColor] = useState('');
+    const [quantity, setQuantity] = useState(1);
+    const [isAdding, setIsAdding] = useState(false);
 
     useEffect(() => {
         const fetchProduct = async () => {
@@ -56,12 +61,6 @@ export default function ProductPage() {
         };
         if (id) fetchProduct();
     }, [id]);
-
-    const [selectedImage, setSelectedImage] = useState(0);
-    const [selectedSize, setSelectedSize] = useState('');
-    const [selectedColor, setSelectedColor] = useState('');
-    const [quantity, setQuantity] = useState(1);
-    const [isAdding, setIsAdding] = useState(false);
 
     // Compute remaining stock dynamically based on exact Color + Size SKU ledger
     const currentVariantStock = (() => {
