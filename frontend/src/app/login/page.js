@@ -11,16 +11,16 @@ export default function LoginPage() {
     const router = useRouter();
 
     const continueAsGuest = () => {
-        // Set a 1-day guest cookie so middleware skips the login gate
-        document.cookie = 'ff_guest=true; path=/; max-age=86400; SameSite=Lax';
-        router.push('/');
+        // Set a 1-day guest cookie so middleware skips the login gate (secure for production HTTPS)
+        document.cookie = 'ff_guest=true; path=/; max-age=86400; SameSite=Lax; Secure';
+        window.location.href = '/';
     };
 
     useEffect(() => {
         if (status === 'authenticated') {
-            router.push('/');
+            window.location.href = '/';
         }
-    }, [status, router]);
+    }, [status]);
 
     if (status === 'loading' || status === 'authenticated') {
         return (
