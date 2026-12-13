@@ -1,23 +1,7 @@
-import ProductCard from '@/components/product/ProductCard';
+'use client';
 
-// This would typically fetch from your backend API
-const mockProducts = {
-    shirts: [
-        { _id: '1', productId: 'S1', productName: 'Classic White Oxford', category: 'shirts', price: 1999, images: ['https://images.unsplash.com/photo-1596755094514-f87e32f85e2c?w=800&q=80'] },
-        { _id: '2', productId: 'S2', productName: 'Linen Blend Navy Shirt', category: 'shirts', price: 2199, images: ['https://images.unsplash.com/photo-1602810318383-e386cc2a3ce3?w=800&q=80'] },
-        { _id: '3', productId: 'S3', productName: 'Striped Casual Shirt', category: 'shirts', price: 1799, images: ['https://images.unsplash.com/photo-1598033129183-c4f50c736f10?w=800&q=80'] },
-    ],
-    't-shirts': [
-        { _id: '4', productId: 'T1', productName: 'Essential Black Tee', category: 't-shirts', price: 999, images: ['https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=800&q=80'] },
-        { _id: '5', productId: 'T2', productName: 'Supima Cotton White Tee', category: 't-shirts', price: 1299, images: ['https://images.unsplash.com/photo-1581655353564-df123a1eb820?w=800&q=80'] },
-    ],
-    pants: [
-        { _id: '6', productId: 'P1', productName: 'Tailored Chino Pants', category: 'pants', price: 2499, images: ['https://images.unsplash.com/photo-1624378439575-d5ead22c95e1?w=800&q=80'] },
-    ],
-    tracks: [
-        { _id: '7', productId: 'TR1', productName: 'Performance Track Pants', category: 'tracks', price: 1799, images: ['https://images.unsplash.com/photo-1584865288642-42078afe6942?w=800&q=80'] },
-    ]
-};
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import ProductCard from '@/components/product/ProductCard';
 
 const categoryTitles = {
     shirts: 'Premium Shirts',
@@ -33,27 +17,61 @@ const categoryDescriptions = {
     tracks: 'Performance meets luxury with our active tracks. Engineered for movement without compromising on style.'
 };
 
-export default async function CategoryPage({ params }) {
-    const { slug } = await params;
+export default function CategoryPage({ params }) {
+    const [slug, setSlug] = useState('');
+    const [rawProducts, setRawProducts] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const [inStockOnly, setInStockOnly] = useState(false);
+    const [sortOrder, setSortOrder] = useState('default');
+    const [openMenu, setOpenMenu] = useState('');
 
-    // Fetch products from your API
-    let rawProducts = [];
-    try {
-        const res = await fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products?category=${encodeURIComponent(slug)}`,
-            {
-                cache: 'no-store',
-                // Do not let an unavailable products service hold the whole page open.
-                signal: AbortSignal.timeout(8000),
+    useEffect(() => {
+        Promise.resolve(params).then(({ slug: routeSlug }) => setSlug(routeSlug));
+    }, [params]);
+
+    const loadProducts = useCallback(async (routeSlug, retries = 2) => {
+        setLoading(true);
+        setLoadError(false);
+        const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+        for (let attempt = 0; attempt <= retries; attempt += 1) {
+            try {
+                const response = await fetch(
+                    `${api}/api/products?category=${encodeURIComponent(routeSlug)}`,
+                    { cache: 'no-store', signal: AbortSignal.timeout(70000) }
+                );
+                if (!response.ok) throw new Error(`Product service returned ${response.status}`);
+                const data = await response.json();
+                const products = data.products || data;
+                if (!Array.isArray(products)) throw new Error('Product service returned invalid data');
+                setRawProducts(products);
+                setLoading(false);
+                return;
+            } catch (error) {
+                if (attempt < retries) {
+                    await new Promise(resolve => setTimeout(resolve, 2500));
+                    continue;
+                }
+                console.error('Failed to fetch products:', error);
+                setLoadError(true);
+                setLoading(false);
             }
-        );
-        if (res.ok) {
-            const data = await res.json();
-            rawProducts = data.products || data;
         }
-    } catch (err) {
-        console.error("Failed to fetch products:", err);
-    }
+    }, []);
+
+    useEffect(() => {
+        if (slug) loadProducts(slug);
+    }, [slug, loadProducts]);
+
+    const visibleProducts = useMemo(() => {
+        let products = inStockOnly
+            ? rawProducts.filter(product => (product.stock ?? 0) > 0)
+            : [...rawProducts];
+        if (sortOrder === 'price-asc') products.sort((a, b) => a.price - b.price);
+        if (sortOrder === 'price-desc') products.sort((a, b) => b.price - a.price);
+        return products;
+    }, [rawProducts, inStockOnly, sortOrder]);
 
     return (
         <div className="min-h-screen bg-white">
@@ -72,27 +90,49 @@ export default async function CategoryPage({ params }) {
             {/* Toolbar */}
             <div className="border-b border-gray-100">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center text-sm">
-                    <span className="text-gray-500">{rawProducts.length} Products</span>
+                    <span className="text-gray-500">{loading ? 'Loading products…' : `${visibleProducts.length} Products`}</span>
 
-                    <div className="flex space-x-6">
-                        <button className="text-gray-900 hover:text-gold-600 transition-colors uppercase tracking-wider font-medium">Filter</button>
-                        <button className="text-gray-900 hover:text-gold-600 transition-colors uppercase tracking-wider font-medium">Sort</button>
+                    <div className="flex space-x-6 relative">
+                        <div className="relative">
+                            <button onClick={() => setOpenMenu(openMenu === 'filter' ? '' : 'filter')} className="text-gray-900 hover:text-gold-600 transition-colors uppercase tracking-wider font-medium">Filter</button>
+                            {openMenu === 'filter' && <button onClick={() => setInStockOnly(!inStockOnly)} className="absolute right-0 top-8 z-10 whitespace-nowrap bg-white border border-gray-200 shadow-md px-4 py-3 text-sm">{inStockOnly ? '✓ ' : ''}In stock only</button>}
+                        </div>
+                        <div className="relative">
+                            <button onClick={() => setOpenMenu(openMenu === 'sort' ? '' : 'sort')} className="text-gray-900 hover:text-gold-600 transition-colors uppercase tracking-wider font-medium">Sort</button>
+                            {openMenu === 'sort' && <div className="absolute right-0 top-8 z-10 min-w-44 bg-white border border-gray-200 shadow-md py-1 text-sm">
+                                <button onClick={() => { setSortOrder('default'); setOpenMenu(''); }} className="block w-full text-left px-4 py-2 hover:bg-gray-50">Featured</button>
+                                <button onClick={() => { setSortOrder('price-asc'); setOpenMenu(''); }} className="block w-full text-left px-4 py-2 hover:bg-gray-50">Price: low to high</button>
+                                <button onClick={() => { setSortOrder('price-desc'); setOpenMenu(''); }} className="block w-full text-left px-4 py-2 hover:bg-gray-50">Price: high to low</button>
+                            </div>}
+                        </div>
                     </div>
                 </div>
             </div>
 
             {/* Product Grid */}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-                {rawProducts.length > 0 ? (
+                {loading ? (
+                    <div className="text-center py-20" role="status">
+                        <div className="w-8 h-8 mx-auto mb-4 rounded-full border-2 border-t-[#d4af37] border-gray-200 animate-spin" />
+                        <h3 className="text-xl font-medium text-gray-900 mb-2">Waking up the store</h3>
+                        <p className="text-gray-500">The catalog is starting. Your products will appear as soon as it is ready.</p>
+                    </div>
+                ) : loadError ? (
+                    <div className="text-center py-20">
+                        <h3 className="text-xl font-medium text-gray-900 mb-2">We couldn&apos;t load the catalog</h3>
+                        <p className="text-gray-500 mb-5">Please try again in a moment.</p>
+                        <button onClick={() => loadProducts(slug)} className="bg-black text-white px-6 py-3 text-sm uppercase tracking-widest hover:bg-[#d4af37] transition-colors">Try again</button>
+                    </div>
+                ) : visibleProducts.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-12">
-                        {rawProducts.map((product) => (
+                        {visibleProducts.map((product) => (
                             <ProductCard key={product._id} product={product} />
                         ))}
                     </div>
                 ) : (
                     <div className="text-center py-20">
                         <h3 className="text-xl font-medium text-gray-900 mb-2">No products found</h3>
-                        <p className="text-gray-500">We're currently updating our catalog for this category.</p>
+                        <p className="text-gray-500">We&apos;re currently updating our catalog for this category.</p>
                     </div>
                 )}
             </div>

@@ -88,25 +88,26 @@ export default function MyOrdersPage() {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
+    const [retryToken, setRetryToken] = useState(0);
 
     useEffect(() => {
         if (status === 'unauthenticated') {
             router.push('/login');
         }
         if (status === 'authenticated' && session?.user?.email) {
-            axios.get(`${API}/api/orders/by-email?email=${encodeURIComponent(session.user.email)}`, { timeout: 10000 })
+            axios.get(`${API}/api/orders/by-email?email=${encodeURIComponent(session.user.email)}`, { timeout: 70000 })
                 .then(res => setOrders(res.data))
                 .catch(() => setLoadError(true))
                 .finally(() => setLoading(false));
         }
-    }, [status, session, router]);
+    }, [status, session, router, retryToken]);
 
     if (status === 'loading' || loading) {
         return (
             <div className="min-h-screen flex items-center justify-center">
                 <div className="flex flex-col items-center gap-4">
                     <div className="w-8 h-8 rounded-full border-2 border-t-[#d4af37] border-gray-200 animate-spin" />
-                    <p className="text-gray-400 text-xs uppercase tracking-widest">Loading orders...</p>
+                    <p className="text-gray-400 text-xs uppercase tracking-widest">Waking up your order history...</p>
                 </div>
             </div>
         );
@@ -138,6 +139,7 @@ export default function MyOrdersPage() {
                     <div className="text-center py-20 bg-white border border-gray-100 rounded-sm">
                         <h3 className="text-lg font-medium text-gray-700 mb-2">Orders are temporarily unavailable</h3>
                         <p className="text-gray-500 text-sm">Please try again in a moment.</p>
+                        <button onClick={() => { setLoadError(false); setLoading(true); setRetryToken(value => value + 1); }} className="mt-5 bg-black text-white px-6 py-3 text-sm uppercase tracking-widest hover:bg-[#d4af37] transition-colors">Try again</button>
                     </div>
                 ) : orders.length === 0 ? (
                     <div className="text-center py-20 bg-white border border-gray-100 rounded-sm">
