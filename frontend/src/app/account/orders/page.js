@@ -87,15 +87,16 @@ export default function MyOrdersPage() {
     const router = useRouter();
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
 
     useEffect(() => {
         if (status === 'unauthenticated') {
             router.push('/login');
         }
         if (status === 'authenticated' && session?.user?.email) {
-            axios.get(`${API}/api/orders/by-email?email=${encodeURIComponent(session.user.email)}`)
+            axios.get(`${API}/api/orders/by-email?email=${encodeURIComponent(session.user.email)}`, { timeout: 10000 })
                 .then(res => setOrders(res.data))
-                .catch(console.error)
+                .catch(() => setLoadError(true))
                 .finally(() => setLoading(false));
         }
     }, [status, session, router]);
@@ -133,7 +134,12 @@ export default function MyOrdersPage() {
                 </div>
 
                 {/* Orders */}
-                {orders.length === 0 ? (
+                {loadError ? (
+                    <div className="text-center py-20 bg-white border border-gray-100 rounded-sm">
+                        <h3 className="text-lg font-medium text-gray-700 mb-2">Orders are temporarily unavailable</h3>
+                        <p className="text-gray-500 text-sm">Please try again in a moment.</p>
+                    </div>
+                ) : orders.length === 0 ? (
                     <div className="text-center py-20 bg-white border border-gray-100 rounded-sm">
                         <ShoppingBag size={48} className="mx-auto text-gray-300 mb-4" />
                         <h3 className="text-lg font-medium text-gray-700 mb-2">No orders yet</h3>

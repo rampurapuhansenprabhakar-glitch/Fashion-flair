@@ -39,7 +39,14 @@ export default async function CategoryPage({ params }) {
     // Fetch products from your API
     let rawProducts = [];
     try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products?category=${slug}`, { cache: 'no-store' });
+        const res = await fetch(
+            `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/products?category=${encodeURIComponent(slug)}`,
+            {
+                cache: 'no-store',
+                // Do not let an unavailable products service hold the whole page open.
+                signal: AbortSignal.timeout(8000),
+            }
+        );
         if (res.ok) {
             const data = await res.json();
             rawProducts = data.products || data;
