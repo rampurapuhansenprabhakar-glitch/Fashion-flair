@@ -63,6 +63,14 @@ const orderSchema = mongoose.Schema(
             type: String,
             default: 'Pending',
         },
+        razorpayOrderId: {
+            type: String,
+            sparse: true,
+        },
+        razorpayPaymentId: {
+            type: String,
+            sparse: true,
+        },
         orderStatus: {
             type: String,
             required: true,

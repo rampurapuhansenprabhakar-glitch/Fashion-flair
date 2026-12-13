@@ -37,20 +37,30 @@ export default function CheckoutPage() {
 
     const [isProcessing, setIsProcessing] = useState(false);
     const [orderConfirmed, setOrderConfirmed] = useState(false);
+    const [razorpayReady, setRazorpayReady] = useState(false);
 
     const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
     const shipping = subtotal > 2000 ? 0 : 150;
     const totalAmount = subtotal + shipping;
 
     useEffect(() => {
-        // Inject Razorpay script
+        if (window.Razorpay) {
+            Promise.resolve().then(() => setRazorpayReady(true));
+            return undefined;
+        }
+
         const script = document.createElement('script');
+        script.id = 'razorpay-checkout-script';
         script.src = 'https://checkout.razorpay.com/v1/checkout.js';
         script.async = true;
+        script.onload = () => setRazorpayReady(true);
+        script.onerror = () => setRazorpayReady(false);
         document.body.appendChild(script);
 
         return () => {
-            document.body.removeChild(script);
+            script.onload = null;
+            script.onerror = null;
+            script.remove();
         };
     }, []);
 
@@ -61,7 +71,7 @@ export default function CheckoutPage() {
 
     const initPayment = (data) => {
         const options = {
-            key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'dummy_id',
+            key: data.key_id,
             amount: data.amount,
             currency: data.currency,
             name: 'Fashion Flair',
@@ -80,8 +90,10 @@ export default function CheckoutPage() {
 
                     const { data: verifyData } = await axios.post(verifyUrl, verifyPayload);
 
-                    if (verifyData.message === "Payment verified successfully") {
-                        placeOrderInDb('Razorpay', 'Paid');
+                    if (verifyData.message === 'Payment verified successfully') {
+                        setOrderConfirmed(true);
+                        clearCart();
+                        setIsProcessing(false);
                     } else {
                         alert('Payment verification failed. Invalid Signature.');
                         setIsProcessing(false);
@@ -97,8 +109,12 @@ export default function CheckoutPage() {
             },
             prefill: {
                 name: formData.fullName,
+                email: formData.email,
                 contact: formData.phone,
-            }
+            },
+            modal: {
+                ondismiss: () => setIsProcessing(false),
+            },
         };
         const rzp1 = new window.Razorpay(options);
         rzp1.on('payment.failed', function (response) {
@@ -114,14 +130,28 @@ export default function CheckoutPage() {
             if (formData.paymentMethod === 'COD') {
                 placeOrderInDb('COD', 'Pending');
             } else {
+                if (!razorpayReady || !window.Razorpay) {
+                    throw new Error('Secure checkout is still loading. Please try again in a moment.');
+                }
                 const orderUrl = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}/api/payment/create-order`;
-                const { data } = await axios.post(orderUrl, { amount: totalAmount });
+                const { data } = await axios.post(orderUrl, {
+                    customer: formData,
+                    items: cart.map((item) => ({
+                        product: item.product._id,
+                        quantity: item.quantity,
+                        size: item.size,
+                        color: item.color,
+                    })),
+                });
+                if (!data.key_id || !data.id || !data.amount) {
+                    throw new Error('Razorpay is not configured for live payments yet.');
+                }
                 initPayment(data);
             }
         } catch (error) {
             console.error('Error initiating order:', error);
             setIsProcessing(false);
-            alert('Error initiating payment');
+            alert(error.response?.data?.message || error.message || 'Error initiating payment');
         }
     };
 
@@ -178,7 +208,7 @@ export default function CheckoutPage() {
                     </div>
                     <h2 className="text-3xl font-serif font-bold text-gray-900 mb-4">Order Confirmed</h2>
                     <p className="text-gray-500 mb-8 font-light leading-relaxed">
-                        Thank you for shopping with Fashion Flair. Your order has been successfully placed. We'll send you a confirmation email shortly.
+                        Thank you for shopping with Fashion Flair. Your order has been successfully placed. We&apos;ll send you a confirmation email shortly.
                     </p>
                     <button
                         onClick={() => router.push('/')}

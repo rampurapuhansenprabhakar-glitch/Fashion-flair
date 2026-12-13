@@ -38,6 +38,12 @@ router.post('/', async (req, res) => {
             paymentMethod,
         } = req.body;
 
+        // Online orders must go through the verified Razorpay flow. Never mark a
+        // public order as paid based only on a browser-supplied payment method.
+        if (paymentMethod !== 'COD') {
+            return res.status(400).json({ message: 'Online payments must be completed through secure checkout.' });
+        }
+
         if (products && products.length === 0) {
             return res.status(400).json({ message: 'No order items' });
         } else {
