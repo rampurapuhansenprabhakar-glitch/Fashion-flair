@@ -1,26 +1,36 @@
 'use client';
 
 import { useSession, signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 
 export default function LoginPage() {
     const { status } = useSession();
-    const router = useRouter();
+    const [authError, setAuthError] = useState('');
+
+    const getCallbackUrl = useCallback(() => {
+        const requested = new URLSearchParams(window.location.search).get('callbackUrl');
+        // Only allow same-site paths so a query parameter cannot redirect users off-site.
+        return requested?.startsWith('/') && !requested.startsWith('//') ? requested : '/';
+    }, []);
+
+    useEffect(() => {
+        const error = new URLSearchParams(window.location.search).get('error');
+        if (error) setAuthError('Google sign-in could not be completed. Please try again.');
+    }, []);
 
     const continueAsGuest = () => {
-        // Set a 1-day guest cookie so middleware skips the login gate (secure for production HTTPS)
-        document.cookie = 'ff_guest=true; path=/; max-age=86400; SameSite=Lax; Secure';
-        window.location.href = '/';
+        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `ff_guest=true; path=/; max-age=86400; SameSite=Lax${secure}`;
+        window.location.href = getCallbackUrl();
     };
 
     useEffect(() => {
         if (status === 'authenticated') {
-            window.location.href = '/';
+            window.location.href = getCallbackUrl();
         }
-    }, [status]);
+    }, [status, getCallbackUrl]);
 
     if (status === 'loading' || status === 'authenticated') {
         return (
@@ -86,9 +96,15 @@ export default function LoginPage() {
                         <p className="text-gray-500 font-light text-sm">Sign in to access your account and track your orders.</p>
                     </div>
 
+                    {authError && (
+                        <p role="alert" className="mb-5 rounded-sm border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                            {authError}
+                        </p>
+                    )}
+
                     {/* Google Sign In */}
                     <button
-                        onClick={() => signIn('google', { callbackUrl: '/' })}
+                        onClick={() => signIn('google', { callbackUrl: getCallbackUrl() })}
                         className="w-full flex items-center justify-center gap-3 border border-gray-200 bg-white hover:bg-gray-50 hover:border-gray-300 px-5 py-3.5 rounded-sm transition-all duration-200 shadow-sm group"
                     >
                         <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24">

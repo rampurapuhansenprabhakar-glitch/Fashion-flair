@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getToken } from 'next-auth/jwt';
 
 // Routes that bypass the login gate entirely
 const BYPASS_PATHS = [
@@ -9,9 +10,14 @@ const BYPASS_PATHS = [
     '/uploads/',
     '/admin-login',
     '/admin-dashboard',
+    // Google requires these policy pages to be readable before users sign in.
+    '/privacy-policy',
+    '/terms-conditions',
+    '/refund-policy',
+    '/contact-us',
 ];
 
-export function middleware(request) {
+export async function middleware(request) {
     const { pathname } = request.nextUrl;
 
     // Always let bypass paths through
@@ -19,19 +25,21 @@ export function middleware(request) {
         return NextResponse.next();
     }
 
-    // Check for NextAuth session cookie (set after Google login)
-    const sessionCookie =
-        request.cookies.get('next-auth.session-token') ||
-        request.cookies.get('__Secure-next-auth.session-token');
-
-    if (sessionCookie) return NextResponse.next(); // Logged in
+    // Validate the signed NextAuth token instead of trusting the presence of a cookie.
+    const token = await getToken({
+        req: request,
+        secret: process.env.NEXTAUTH_SECRET,
+    });
+    if (token) return NextResponse.next();
 
     // Check for guest cookie (set when user clicks "Continue without signing in")
     const guestCookie = request.cookies.get('ff_guest');
     if (guestCookie?.value === 'true') return NextResponse.next(); // Guest
 
     // Neither logged in nor guest → redirect to login
-    return NextResponse.redirect(new URL('/login', request.url));
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('callbackUrl', `${pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
